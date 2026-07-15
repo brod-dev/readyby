@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>readyby — get every dish to the table at the same time</title>
+<meta name="description" content="Tell readyby when dinner should be ready and what you're cooking. It works backward to tell you exactly when to start each dish — and warns you about oven clashes.">
+<style>
+  :root{
+    --paper:#f7f3ea; --card:#fdfbf6; --card-2:#fffdf9;
+    --ink:#33302a; --ink-2:#6f695c; --ink-3:#a49c8c;
+    --line:#e7dfcf; --line-2:#dbd1bd;
+    --primary:#c05e3c; --primary-ink:#a24a2c;
+    --ok:#4f7042; --ok-bg:#eef3e8; --warn:#b9832a; --warn-bg:#f8efdb; --bad:#b23b32; --bad-bg:#f8e7e3;
+    --radius:14px;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:var(--sans);background:var(--paper);color:var(--ink);min-height:100vh;-webkit-font-smoothing:antialiased;line-height:1.5}
+  .wrap{max-width:900px;margin:0 auto;padding:34px 22px 64px}
+  header{display:flex;align-items:center;gap:15px;margin-bottom:8px}
+  header img{width:48px;height:48px}
+  .brand h1{font-family:var(--serif);font-size:30px;margin:0;letter-spacing:-.01em;font-weight:700}
+  .brand h1 span{color:var(--primary)}
+  .brand p{margin:3px 0 0;color:var(--ink-2);font-size:14px;max-width:56ch}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+  .section-title{font-size:12px;text-transform:uppercase;letter-spacing:.11em;color:var(--ink-3);font-weight:700}
+
+  .setup{margin-top:24px;padding:20px}
+  .readyrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:18px}
+  .readyrow label{font-family:var(--serif);font-size:20px;font-weight:700}
+  input[type=time],input[type=text],input[type=number],select{
+    background:var(--card-2);color:var(--ink);border:1px solid var(--line-2);border-radius:9px;
+    padding:10px 12px;font:inherit;font-size:15px;font-weight:600}
+  input:focus,select:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(192,94,60,.16)}
+  input[type=time]{font-size:18px;font-family:var(--serif)}
+  .addform{display:grid;grid-template-columns:1fr 118px 132px 108px auto;gap:10px;align-items:end}
+  .fld{display:flex;flex-direction:column;gap:6px}
+  .fld label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);font-weight:700}
+  .fld.temp.hidden{visibility:hidden}
+  .btn{background:var(--card-2);color:var(--ink);border:1px solid var(--line-2);border-radius:9px;padding:10px 15px;
+    font:inherit;font-weight:600;font-size:14px;cursor:pointer;transition:.15s;white-space:nowrap}
+  .btn:hover{border-color:var(--ink-3)}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn.primary:hover{background:var(--primary-ink);border-color:var(--primary-ink)}
+  .btn.ghost{background:none;border:none;color:var(--primary-ink);text-decoration:underline;padding:6px 2px}
+  .subrow{margin-top:12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+
+  .board{margin-top:14px;padding:20px}
+  .board-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+  .startbig{font-family:var(--serif);font-size:15px;color:var(--ink-2)}
+  .startbig b{color:var(--primary-ink);font-size:17px}
+
+  .empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:34px 10px;color:var(--ink-3)}
+  .empty svg{width:34px;height:34px;opacity:.7}
+  .empty p{margin:0;font-size:14.5px}
+
+  .warns{display:flex;flex-direction:column;gap:9px;margin-bottom:18px}
+  .warn{display:flex;gap:10px;align-items:flex-start;background:var(--warn-bg);border:1px solid #ecdcb4;
+    border-left:4px solid var(--warn);border-radius:10px;padding:11px 13px;font-size:13.5px;color:#7a5714}
+  .warn svg{width:17px;height:17px;flex:0 0 auto;margin-top:1px;color:var(--warn)}
+  .warn b{color:#6a4a10}
+
+  .timeline{display:flex;flex-direction:column;gap:9px;margin-bottom:22px}
+  .axis{position:relative;height:18px;margin:0 0 2px 168px;border-bottom:1px dashed var(--line-2)}
+  .axis .tick{position:absolute;transform:translateX(-50%);font-size:10.5px;color:var(--ink-3);font-weight:600;top:2px}
+  .trow{display:grid;grid-template-columns:158px 1fr;gap:10px;align-items:center}
+  .tname{text-align:right;font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tname small{display:block;font-weight:600;color:var(--ink-3);font-size:11px}
+  .ttrack{position:relative;height:34px;background:repeating-linear-gradient(90deg,transparent,transparent 24px,rgba(0,0,0,.03) 24px,rgba(0,0,0,.03) 25px);border-radius:8px}
+  .bar{position:absolute;top:4px;height:26px;border-radius:7px;display:flex;align-items:center;padding:0 9px;
+    color:#fff;font-size:11.5px;font-weight:700;min-width:34px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12);overflow:hidden;white-space:nowrap}
+  .bar.clash{outline:2px solid var(--bad);outline-offset:1px}
+
+  .steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+  .steps .shead{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3);font-weight:700;margin-bottom:8px}
+  .step{display:flex;align-items:center;gap:12px;padding:10px 8px;border-bottom:1px solid var(--line)}
+  .step:last-child{border-bottom:none}
+  .step input{width:18px;height:18px;accent-color:var(--primary);cursor:pointer}
+  .step .t{font-family:var(--serif);font-weight:700;font-size:16px;min-width:78px;color:var(--primary-ink)}
+  .step .swatch{width:11px;height:11px;border-radius:3px;flex:0 0 auto}
+  .step .txt{font-size:14.5px}
+  .step .txt small{color:var(--ink-2)}
+  .step.done .txt{text-decoration:line-through;color:var(--ink-3)}
+  .step .del{margin-left:auto;background:none;border:none;color:var(--ink-3);cursor:pointer;font-size:16px;padding:2px 6px;border-radius:6px}
+  .step .del:hover{color:var(--bad);background:var(--bad-bg)}
+
+  footer{margin-top:30px;text-align:center;color:var(--ink-3);font-size:12.5px}
+  footer .hint{margin-bottom:6px;color:var(--ink-2)}
+
+  @media(max-width:680px){
+    .addform{grid-template-columns:1fr 1fr;gap:10px}
+    .addform .fld.name{grid-column:1 / -1}
+    .addform .btn.primary{grid-column:1 / -1}
+    .trow{grid-template-columns:110px 1fr}
+    .axis{margin-left:120px}
+    .tname{font-size:13px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="logo.svg" alt="readyby logo">
+    <div class="brand">
+      <h1>ready<span>by</span></h1>
+      <p>Tell it when dinner should hit the table. It works backward to tell you exactly when to start each dish — and warns you about oven clashes.</p>
+    </div>
+  </header>
+
+  <div class="card setup">
+    <div class="readyrow">
+      <label for="target">Everything ready by</label>
+      <input type="time" id="target" value="18:30">
+    </div>
+    <form class="addform" id="addform">
+      <div class="fld name">
+        <label for="dname">Dish</label>
+        <input type="text" id="dname" placeholder="e.g. Roast chicken" autocomplete="off">
+      </div>
+      <div class="fld">
+        <label for="dmin">Minutes</label>
+        <input type="number" id="dmin" min="1" max="1440" placeholder="75">
+      </div>
+      <div class="fld">
+        <label for="dheat">Cooked on</label>
+        <select id="dheat">
+          <option value="oven">Oven</option>
+          <option value="stove">Stovetop</option>
+          <option value="none">No heat / prep</option>
+        </select>
+      </div>
+      <div class="fld temp" id="tempfld">
+        <label for="dtemp">Oven °F</label>
+        <input type="number" id="dtemp" min="150" max="550" step="5" placeholder="375">
+      </div>
+      <button type="submit" class="btn primary">Add dish</button>
+    </form>
+    <div class="subrow">
+      <button type="button" class="btn ghost" id="sample">Load a sample Sunday roast</button>
+    </div>
+  </div>
+
+  <div class="card board">
+    <div class="board-head">
+      <div class="section-title">Your timeline</div>
+      <div class="startbig" id="startbig"></div>
+    </div>
+    <div id="body"></div>
+  </div>
+
+  <footer>
+    <div class="hint">Nothing is saved or sent anywhere — this all runs in your browser.</div>
+    <div>readyby — because the potatoes shouldn't go cold waiting on the roast.</div>
+  </footer>
+</div>
+
+<script>
+"use strict";
+(function(){
+  var PALETTE = ["#c05e3c","#4f7042","#3f7d8c","#b9832a","#7c6a8a","#6b8f71","#a4713f","#5c7a9e"];
+  var dishes = [];   // {id,name,min,heat,temp,color,done}
+  var nextId = 1, colorIdx = 0;
+
+  function parseTarget(){
+    var v = document.getElementById("target").value || "18:30";
+    var p = v.split(":"); return (parseInt(p[0],10)*60 + parseInt(p[1],10));
+  }
+  function fmt(mins){
+    mins = ((mins % 1440) + 1440) % 1440;
+    var h = Math.floor(mins/60), m = mins%60;
+    var ap = h>=12 ? "PM":"AM";
+    var h12 = h%12; if (h12===0) h12=12;
+    return h12 + ":" + (m<10?"0":"") + m + " " + ap;
+  }
+  function heatLabel(d){
+    if (d.heat==="oven") return "oven · " + (d.temp||"?") + "°F";
+    if (d.heat==="stove") return "stovetop";
+    return "no heat";
+  }
+
+  document.getElementById("dheat").addEventListener("change", function(e){
+    document.getElementById("tempfld").classList.toggle("hidden", e.target.value!=="oven");
+  });
+
+  document.getElementById("addform").addEventListener("submit", function(e){
+    e.preventDefault();
+    var name = document.getElementById("dname").value.trim();
+    var min = parseInt(document.getElementById("dmin").value,10);
+    var heat = document.getElementById("dheat").value;
+    var temp = parseInt(document.getElementById("dtemp").value,10);
+    if (!name || !min || min<1){ return; }
+    dishes.push({id:nextId++, name:name, min:min, heat:heat,
+      temp: heat==="oven" ? (temp||375) : null,
+      color: PALETTE[colorIdx++ % PALETTE.length], done:false});
+    document.getElementById("dname").value="";
+    document.getElementById("dmin").value="";
+    document.getElementById("dtemp").value="";
+    document.getElementById("dname").focus();
+    render();
+  });
+
+  document.getElementById("target").addEventListener("change", render);
+
+  document.getElementById("sample").addEventListener("click", function(){
+    dishes = []; nextId=1; colorIdx=0;
+    [["Roast chicken",80,"oven",400],
+     ["Roast potatoes",55,"oven",425],
+     ["Green beans",15,"stove",null],
+     ["Pan gravy",12,"stove",null],
+     ["Dinner rolls",18,"oven",375],
+     ["Toss the salad",8,"none",null]
+    ].forEach(function(r){
+      dishes.push({id:nextId++,name:r[0],min:r[1],heat:r[2],
+        temp:r[2]==="oven"?r[3]:null,color:PALETTE[colorIdx++%PALETTE.length],done:false});
+    });
+    document.getElementById("target").value="18:30";
+    render();
+  });
+
+  function computeConflicts(target){
+    var oven = dishes.filter(function(d){ return d.heat==="oven"; })
+      .map(function(d){ return {d:d, start:target-d.min, end:target}; });
+    var out=[];
+    for (var i=0;i<oven.length;i++){
+      for (var j=i+1;j<oven.length;j++){
+        var a=oven[i], b=oven[j];
+        if (a.d.temp!==b.d.temp){
+          var os=Math.max(a.start,b.start), oe=Math.min(a.end,b.end);
+          if (os<oe){ out.push({a:a.d,b:b.d,os:os,oe:oe}); }
+        }
+      }
+    }
+    return out;
+  }
+
+  function render(){
+    var body = document.getElementById("body");
+    var startbig = document.getElementById("startbig");
+    body.innerHTML="";
+    if (dishes.length===0){
+      startbig.textContent="";
+      body.innerHTML='<div class="empty">'+
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v3"/><path d="M5 22h14"/><path d="M5 22a7 7 0 0 1 14 0"/><path d="M4 12h16a8 8 0 0 1-8 8 8 8 0 0 1-8-8z"/></svg>'+
+        '<p>Add your dishes above (or load the sample), and readyby will lay out exactly when to start each one.</p></div>';
+      return;
+    }
+    var target = parseTarget();
+    var withTimes = dishes.map(function(d){ return {d:d, start:target-d.min, end:target}; });
+    var minStart = Math.min.apply(null, withTimes.map(function(x){return x.start;}));
+    var span = Math.max(target - minStart, 1);
+    startbig.innerHTML = 'Start cooking at <b>'+fmt(minStart)+'</b>';
+
+    var clashes = computeConflicts(target);
+    var clashSet = {};
+    clashes.forEach(function(c){ clashSet[c.a.id]=true; clashSet[c.b.id]=true; });
+
+    var html="";
+    if (clashes.length){
+      html += '<div class="warns">';
+      clashes.forEach(function(c){
+        html += '<div class="warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>'+
+          '<div><b>Oven clash:</b> '+esc(c.a.name)+' ('+c.a.temp+'°F) and '+esc(c.b.name)+' ('+c.b.temp+'°F) both want the oven '+
+          fmt(c.os)+'–'+fmt(c.oe)+'. Stagger them, split racks, or meet in the middle on temperature.</div></div>';
+      });
+      html += '</div>';
+    }
+
+    // timeline axis ticks (start, mid, ready)
+    html += '<div class="axis">'+
+      '<span class="tick" style="left:0%">'+fmt(minStart)+'</span>'+
+      '<span class="tick" style="left:50%">'+fmt(minStart+Math.round(span/2))+'</span>'+
+      '<span class="tick" style="left:100%">'+fmt(target)+'</span></div>';
+
+    html += '<div class="timeline">';
+    withTimes.sort(function(a,b){ return a.start-b.start; }).forEach(function(x){
+      var left = (x.start-minStart)/span*100;
+      var width = x.d.min/span*100;
+      html += '<div class="trow"><div class="tname">'+esc(x.d.name)+'<small>'+heatLabel(x.d)+'</small></div>'+
+        '<div class="ttrack"><div class="bar'+(clashSet[x.d.id]?' clash':'')+'" style="left:'+left.toFixed(2)+'%;width:'+width.toFixed(2)+'%;background:'+x.d.color+'">'+x.d.min+' min</div></div></div>';
+    });
+    html += '</div>';
+
+    // ordered steps
+    html += '<ul class="steps"><li class="shead">Do this, in order</li>';
+    withTimes.slice().sort(function(a,b){ return a.start-b.start; }).forEach(function(x){
+      var d=x.d;
+      html += '<li class="step'+(d.done?' done':'')+'" data-id="'+d.id+'">'+
+        '<input type="checkbox" '+(d.done?'checked':'')+' aria-label="Mark done">'+
+        '<span class="t">'+fmt(x.start)+'</span>'+
+        '<span class="swatch" style="background:'+d.color+'"></span>'+
+        '<span class="txt">Start <strong>'+esc(d.name)+'</strong> <small>· '+d.min+' min · '+heatLabel(d)+'</small></span>'+
+        '<button class="del" aria-label="Remove dish" title="Remove">×</button></li>';
+    });
+    html += '</ul>';
+    body.innerHTML = html;
+
+    body.querySelectorAll(".step").forEach(function(li){
+      var id = parseInt(li.dataset.id,10);
+      li.querySelector("input").addEventListener("change", function(e){
+        var d = dishes.filter(function(x){return x.id===id;})[0];
+        if (d){ d.done = e.target.checked; li.classList.toggle("done", d.done); }
+      });
+      li.querySelector(".del").addEventListener("click", function(){
+        dishes = dishes.filter(function(x){return x.id!==id;});
+        render();
+      });
+    });
+  }
+
+  function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
+
+  render();
+})();
+</script>
+</body>
+</html>
